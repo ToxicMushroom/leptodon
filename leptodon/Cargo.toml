@@ -23,6 +23,7 @@ uuid = { workspace = true, features = [ "v4", "js" ] }
 
 # Pinned together, updating wasm-bindgen beyond 0.2.108 breaks the leptos-wasm loading
 wasm-bindgen = { workspace = true, optional = true }
+serde-wasm-bindgen = { workspace = true, optional = true }
 wasm-cookies = { workspace = true }
 # Newer versions of web-sys require newer wasm-bindgen.
 web-sys = { workspace = true, features = [
@@ -36,6 +37,7 @@ web-sys = { workspace = true, features = [
     "ScrollIntoViewContainer",
     "ScrollLogicalPosition"
 ] }
+js-sys = { workspace = true, optional = true }
 
 axum = { workspace = true, optional = true }
 axum-extra = { workspace = true, optional = true, features = [ "cookie" ] }
@@ -56,6 +58,11 @@ walkdir = { workspace = true }
 
 [features]
 default = []
+bindgen = [
+    "dep:js-sys",
+    "dep:wasm-bindgen",
+    "dep:serde-wasm-bindgen"
+]
 csr = ["leptos/csr"]
 ssr = [
     "leptos/ssr",

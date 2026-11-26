@@ -70,6 +70,9 @@ send_wrapper = { version = "0.6.0" }
 leptos-struct-table = { version = "0.19.1", features = ["chrono"] }
 leptos-use = { version = "0.19.2" }
 
+js-sys = { version = "0.3"}
+serde-wasm-bindgen = { version = "0.6" }
+
 # Leptos additions
 # Log and error
 tracing = { version = "0.1" }

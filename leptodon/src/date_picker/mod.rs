@@ -733,6 +733,136 @@ fn date_in_range(
     RangeOrdering::Contains
 }
 
+cfg_select! {
+    feature = "bindgen" => {
+        use leptos::mount::mount_to;
+        use leptos::prelude::*;
+        use serde::Deserialize;
+        use std::any::Any;
+        use wasm_bindgen::prelude::*;
+        use web_sys::HtmlElement;
+
+        /// JS side untyped props
+        #[derive(Deserialize, Default)]
+        #[serde(default)]
+        struct Props {
+            label: Option<String>,
+            value: Option<String>,
+            min: Option<String>,
+            max: Option<String>,
+        }
+
+        fn parse_date(s: Option<String>) -> Result<Option<NaiveDate>, JsValue> {
+            s.filter(|s| !s.is_empty())
+                .map(|s| {
+                    s.parse::<NaiveDate>()
+                        .map_err(|e| JsValue::from_str(&format!("invalid date {s:?}: {e}")))
+                })
+                .transpose()
+        }
+
+        /// Handle returned to JS to update inputs or unmount the component.
+        #[wasm_bindgen]
+        pub struct DatePickerHandle {
+            owner: Owner,
+            label: RwSignal<Option<String>>,
+            value: RwSignal<Option<NaiveDate>>,
+            min: RwSignal<Option<NaiveDate>>,
+            max: RwSignal<Option<NaiveDate>>,
+            // Dropping the mount handle removes the view from the DOM.
+            mounted: Option<Box<dyn Any>>,
+        }
+
+        #[wasm_bindgen]
+        impl DatePickerHandle {
+            /// Sets the selected date (format: `yyyy-mm-dd`), or clears it with null.
+            pub fn set_value(&self, value: Option<String>) -> Result<(), JsValue> {
+                let value = parse_date(value)?;
+                // Skip no-op updates so a JS -> Rust -> JS round trip doesn't echo forever.
+                if self.value.get_untracked() != value {
+                    self.value.set(value);
+                }
+                Ok(())
+            }
+
+            pub fn set_min(&self, min: Option<String>) -> Result<(), JsValue> {
+                self.min.set(parse_date(min)?);
+                Ok(())
+            }
+
+            pub fn set_max(&self, max: Option<String>) -> Result<(), JsValue> {
+                self.max.set(parse_date(max)?);
+                Ok(())
+            }
+
+            pub fn set_label(&self, label: Option<String>) {
+                self.label.set(label);
+            }
+
+            /// Removes the component from the DOM and disposes all reactive state.
+            pub fn unmount(mut self) {
+                self.mounted.take();
+                self.owner.cleanup();
+            }
+        }
+
+        /// Mounts the date picker into `el`.
+        /// `on_change` is called with the selected date changes as "yyyy-mm-dd" or `null` + it is called once on init.
+        #[wasm_bindgen]
+        pub fn mount(
+            el: HtmlElement,
+            props: JsValue,
+            on_change: js_sys::Function,
+        ) -> Result<DatePickerHandle, JsValue> {
+            let props: Props = if props.is_undefined() || props.is_null() {
+                Props::default()
+            } else {
+                serde_wasm_bindgen::from_value(props)?
+            };
+            let (value, min, max) = (
+                parse_date(props.value)?,
+                parse_date(props.min)?,
+                parse_date(props.max)?,
+            );
+
+            let owner = Owner::new();
+            let (label, value, min, max, mounted) = owner.with(|| {
+                let label = RwSignal::new(props.label);
+                let value = RwSignal::new(value);
+                let min = RwSignal::new(min);
+                let max = RwSignal::new(max);
+
+                let handle = mount_to(el, move || {
+                    // Rust -> JS: notify whenever the selected date changes.
+                    Effect::new(move |_| {
+                        let date = value.get().map(|d| d.to_string());
+                        let _ = on_change.call1(&JsValue::NULL, &JsValue::from(date));
+                    });
+                    view! {
+                        <DatePicker
+                            value
+                            label=Signal::derive(move || label.get())
+                            min_date=Signal::derive(move || min.get())
+                            max_date=Signal::derive(move || max.get())
+                        />
+                    }
+                });
+                (label, value, min, max, Box::new(handle) as Box<dyn Any>)
+            });
+
+            Ok(DatePickerHandle {
+                owner,
+                label,
+                value,
+                min,
+                max,
+                mounted: Some(mounted),
+            })
+        }
+    }
+    _ => {}
+}
+
 #[generate_docs]
 #[component]
 pub fn DatePicker(
